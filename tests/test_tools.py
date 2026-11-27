@@ -175,3 +175,15 @@ def test_managed_mode_bootstraps_an_isolated_project(monkeypatch, tmp_path):
     env_text = (project / ".env").read_text(encoding="utf-8")
     assert "APP_SECRET=" in env_text
     assert "PG_DATABASE_PASSWORD=" in env_text
+
+
+def test_rest_empty_method_cannot_slip_past_the_write_check(monkeypatch):
+    monkeypatch.setenv("TWENTY_CONNECTION_MODE", "external")
+    monkeypatch.setenv("TWENTY_BASE_URL", "https://crm.test")
+    sent = []
+    monkeypatch.setattr(plugin.tools, "_request", lambda method, path, **kw: sent.append(method) or {"success": True})
+    args = {"method": "", "path": "/rest/people", "body": {"x": 1}}
+    assert plugin._is_write("twenty_rest", args) is False  # classified as the GET it is normalised to
+    plugin.tools.twenty_rest(args)
+    assert sent == ["GET"]
+    assert json.loads(plugin.tools.twenty_rest({"method": "TRACE", "path": "/rest/people"}))["success"] is False

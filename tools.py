@@ -210,7 +210,10 @@ def twenty_rest(args: dict[str, Any], **_: Any) -> str:
         _url(path)
     except ValueError as error:
         return _json({"success": False, "error": str(error)})
-    return _json(_request(args.get("method", "GET"), path, params=args.get("params"), body=args.get("body"), auth_mode=args.get("auth_mode", "auto")))
+    method = str(args.get("method") or "GET").strip().upper()  # the same normalisation the approval hook classifies on
+    if method not in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}:
+        return _json({"success": False, "error": "method must be GET, HEAD, POST, PUT, PATCH or DELETE."})
+    return _json(_request(method, path, params=args.get("params"), body=args.get("body"), auth_mode=args.get("auth_mode", "auto")))
 
 
 def twenty_graphql(args: dict[str, Any], **_: Any) -> str:
