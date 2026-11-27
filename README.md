@@ -22,11 +22,11 @@ Hermes loads directory plugins from `~/.hermes/plugins/`:
 git clone https://github.com/TREE-Ind/hermes-twenty-crm.git ~/.hermes/plugins/twenty-crm
 ```
 
-Restart Hermes or start a new session. The plugin's managed mode starts only when Twenty tools are used (and at session start when autostart is enabled).
+Restart Hermes or start a new session. The default mode is `external`; managed mode and its autostart are opt-in.
 
 ## Connection modes
 
-### Managed self-hosting — default
+### Managed self-hosting — opt-in
 
 Managed mode bootstraps and maintains Twenty, PostgreSQL, and Redis through Docker Compose. The stack is isolated at `~/.hermes/projects/twenty-crm`, binds only to `127.0.0.1:3000` by default, and keeps generated application/database secrets in that project's ignored `.env` file.
 
@@ -34,7 +34,7 @@ Prerequisite: Docker Desktop or Docker Engine with Docker Compose.
 
 ```dotenv
 TWENTY_CONNECTION_MODE=managed
-TWENTY_MANAGED_AUTOSTART=true
+TWENTY_MANAGED_AUTOSTART=false
 TWENTY_MANAGED_BIND_HOST=127.0.0.1
 TWENTY_MANAGED_PORT=3000
 ```
@@ -56,7 +56,7 @@ Runtime commands:
 /twenty doctor
 ```
 
-### Connect to an existing instance
+### Connect to an existing instance — default
 
 Use external mode when Twenty is already running—on the same machine, a private LAN, a VPN/Tailscale network, a hosted server, or Twenty Cloud. Hermes never starts or stops that instance.
 
@@ -98,7 +98,7 @@ TWENTY_TIMEOUT_SECONDS=30
 
 Twenty schemas vary by workspace. For a new workspace or any metadata change, Hermes should call `twenty_schema` before it assumes object names, field names, input types, or enum values. Use REST for known straightforward endpoints and GraphQL for schema-aware records, relations, metadata, views, dashboards, and workflows.
 
-Keep credentials in Hermes environment files; do not commit them. The plugin never returns authorization headers, and cached OAuth tokens remain local to the Hermes cache directory.
+Credentials (`TWENTY_API_KEY`, `TWENTY_ACCESS_TOKEN`, `TWENTY_CLIENT_ID`, `TWENTY_CLIENT_SECRET`) are read only through the engine's per-workspace secret scope, never the process environment; do not commit them. Every write (a non-GET `twenty_rest` call or a GraphQL mutation) asks for approval first. REST paths may not contain dot segments, and redirects are refused so the token never follows one to another host. The plugin never returns authorization headers, and cached OAuth tokens remain local to the Hermes cache directory.
 
 ## Development
 

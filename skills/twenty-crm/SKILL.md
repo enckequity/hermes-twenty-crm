@@ -28,7 +28,7 @@ Do not use this skill for a CRM other than Twenty.
 ## Connection Discipline
 
 1. Identify the active mode with `twenty_describe_workspace` or `/twenty status`.
-   - `managed` is the default: Hermes bootstraps Docker Compose under `~/.hermes/projects/twenty-crm` and starts it when Twenty tools are needed.
+   - `external` is the default. `managed` is opt-in (`TWENTY_CONNECTION_MODE=managed`): Hermes bootstraps Docker Compose under `~/.hermes/projects/twenty-crm`; it starts on its own only when `TWENTY_MANAGED_AUTOSTART=true`.
    - `external` connects only. It never starts, stops, or edits the remote instance.
    - Completion: base URL and connection mode are confirmed before CRM writes.
 2. For external mode, require `TWENTY_CONNECTION_MODE=external`, `TWENTY_BASE_URL`, and one supported authentication method.
@@ -54,6 +54,7 @@ Do not use this skill for a CRM other than Twenty.
 - Keep GraphQL operations small. If the server rejects repeated root resolvers, split calls instead of aliasing the same root field.
 - Create a Note first, then create a NoteTarget in a separate verified call when linking it to another record.
 - After an update or create, query the record again and verify the changed fields.
+- Every write asks the person for approval first; say what will change before calling it.
 - Do not modify or stop an `external` Twenty deployment through runtime commands.
 
 ## Common Pitfalls
