@@ -1,5 +1,5 @@
 name: twenty-crm
-version: 0.2.0
+version: 0.3.0
 description: "Twenty CRM for Hermes Agent with managed self-hosting, external-instance connectivity, REST, GraphQL, and live schema introspection."
 author: "TREE Industries"
 provides_tools:

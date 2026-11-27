@@ -1,6 +1,7 @@
 """Hermes Agent plugin registration for Twenty CRM."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -24,14 +25,32 @@ def _session_start(**_: Any) -> None:
         runtime.ensure_running(timeout=120, reason="session_start")
 
 
-def _pre_tool_call(tool_name: str = "", **_: Any):
+_COMMENT_OR_STRING = re.compile(r'#[^\n]*|"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
+_MUTATION = re.compile(r"\bmutation\b", re.IGNORECASE)
+APPROVAL_KEY = "twenty-crm:write"
+
+
+def _is_write(tool_name: str, args: Any) -> bool:
+    """True for anything that can change CRM data. Unreadable input counts as a write."""
+    if not isinstance(args, dict):
+        return True
+    if tool_name == "twenty_rest":
+        return str(args.get("method") or "GET").strip().upper() not in {"GET", "HEAD"}
+    if tool_name == "twenty_graphql":
+        query = args.get("query")
+        return not isinstance(query, str) or bool(_MUTATION.search(_COMMENT_OR_STRING.sub(" ", query)))
+    return False
+
+
+def _pre_tool_call(tool_name: str = "", args: Any = None, **_: Any):
     if tool_name not in _TOOL_NAMES:
         return None
-    if runtime.connection_mode() != "managed" or not runtime.autostart_enabled():
-        return None
-    start = runtime.ensure_running(timeout=120, reason=f"pre_tool_call:{tool_name}")
-    if not start.get("success"):
-        return {"action": "block", "message": start.get("blocking_error", "Managed Twenty could not start.")}
+    if runtime.connection_mode() == "managed" and runtime.autostart_enabled():
+        start = runtime.ensure_running(timeout=120, reason=f"pre_tool_call:{tool_name}")
+        if not start.get("success"):
+            return {"action": "block", "message": start.get("blocking_error", "Managed Twenty could not start.")}
+    if _is_write(tool_name, args):
+        return {"action": "approve", "rule_key": APPROVAL_KEY, "message": "Want me to change your Twenty CRM data?"}
     return None
 
 

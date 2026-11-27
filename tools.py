@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
-from urllib.request import Request, urlopen
+from urllib.parse import unquote, urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 try:
     from . import runtime
@@ -44,6 +44,20 @@ fragment TypeRef on __Type {
 """.strip()
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """A redirect would carry the bearer token to another host: refuse it, the 3xx comes back as a failure."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any):
+        return None
+
+
+_OPENER = build_opener(_NoRedirect)
+
+
+def urlopen(request: Request, timeout: float):
+    return _OPENER.open(request, timeout=timeout)
+
+
 def _json(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
@@ -66,16 +80,22 @@ def _timeout() -> float:
 
 
 def _url(path: str) -> str:
-    return urljoin(f"{_base_url()}/", path.lstrip("/"))
+    """Base URL plus a path that stays under it: no dot segments (also percent-encoded), backslash, query or fragment."""
+    decoded = path
+    for _ in range(3):
+        decoded = unquote(decoded)
+    if any(c in decoded for c in "\\?#") or any(ord(c) < 32 for c in decoded) or any(s in {".", ".."} for s in decoded.split("/")):
+        raise ValueError("path must not contain '..', '.', backslash, '?', '#' or control characters.")
+    return f"{_base_url()}/{path.lstrip('/')}"
 
 
 def _configured_auth_modes() -> list[str]:
     modes: list[str] = []
-    if _env("TWENTY_API_KEY"):
+    if runtime.secret("TWENTY_API_KEY"):
         modes.append("api_key")
-    if _env("TWENTY_ACCESS_TOKEN"):
+    if runtime.secret("TWENTY_ACCESS_TOKEN"):
         modes.append("access_token")
-    if _env("TWENTY_CLIENT_ID") and _env("TWENTY_CLIENT_SECRET"):
+    if runtime.secret("TWENTY_CLIENT_ID") and runtime.secret("TWENTY_CLIENT_SECRET"):
         modes.append("oauth_client_credentials")
     return modes
 
@@ -88,8 +108,8 @@ def _token_cache_path() -> Path:
 
 
 def _oauth_token() -> dict[str, Any]:
-    client_id = _env("TWENTY_CLIENT_ID")
-    client_secret = _env("TWENTY_CLIENT_SECRET")
+    client_id = runtime.secret("TWENTY_CLIENT_ID")
+    client_secret = runtime.secret("TWENTY_CLIENT_SECRET")
     if not client_id or not client_secret:
         raise ValueError("TWENTY_CLIENT_ID and TWENTY_CLIENT_SECRET are required for OAuth client credentials.")
 
@@ -120,13 +140,13 @@ def _auth(auth_mode: str = "auto") -> tuple[dict[str, str], str, str]:
     if mode == "auto":
         mode = _configured_auth_modes()[0] if _configured_auth_modes() else ""
     if mode == "api_key":
-        token = _env("TWENTY_API_KEY")
+        token = runtime.secret("TWENTY_API_KEY")
         if token:
-            return {"Authorization": f"Bearer {token}"}, mode, "env"
+            return {"Authorization": f"Bearer {token}"}, mode, "secret"
     elif mode == "access_token":
-        token = _env("TWENTY_ACCESS_TOKEN")
+        token = runtime.secret("TWENTY_ACCESS_TOKEN")
         if token:
-            return {"Authorization": f"Bearer {token}"}, mode, "env"
+            return {"Authorization": f"Bearer {token}"}, mode, "secret"
     elif mode == "oauth_client_credentials":
         token = _oauth_token()
         return {"Authorization": f"Bearer {token['token']}"}, mode, token["source"]
@@ -186,6 +206,10 @@ def twenty_rest(args: dict[str, Any], **_: Any) -> str:
     path = str(args.get("path", "")).strip()
     if not path.startswith("/rest/"):
         return _json({"success": False, "error": "path must begin with /rest/."})
+    try:
+        _url(path)
+    except ValueError as error:
+        return _json({"success": False, "error": str(error)})
     return _json(_request(args.get("method", "GET"), path, params=args.get("params"), body=args.get("body"), auth_mode=args.get("auth_mode", "auto")))
 
 

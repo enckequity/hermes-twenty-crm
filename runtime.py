@@ -104,8 +104,25 @@ def hermes_home() -> Path:
     return Path(_env("HERMES_HOME") or (Path.home() / ".hermes")).expanduser()
 
 
+def secret(name: str) -> str | None:
+    """This workspace's credential through the engine's per-workspace secret scope, never the process environment."""
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:  # outside the engine: nothing is configured
+        return None
+    try:
+        value = get_secret(name)
+    except Exception:  # noqa: BLE001 - no scope for this profile: not configured
+        return None
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
+def auth_configured() -> bool:
+    return bool(secret("TWENTY_API_KEY") or secret("TWENTY_ACCESS_TOKEN") or (secret("TWENTY_CLIENT_ID") and secret("TWENTY_CLIENT_SECRET")))
+
+
 def connection_mode() -> str:
-    mode = (_env("TWENTY_CONNECTION_MODE", "managed") or "managed").lower()
+    mode = (_env("TWENTY_CONNECTION_MODE", "external") or "external").lower()
     if mode not in {"managed", "external"}:
         raise ValueError("TWENTY_CONNECTION_MODE must be managed or external.")
     return mode
@@ -140,7 +157,7 @@ def base_url() -> str:
 
 
 def autostart_enabled() -> bool:
-    return _truthy(_env("TWENTY_MANAGED_AUTOSTART", "true"))
+    return _truthy(_env("TWENTY_MANAGED_AUTOSTART", "false"))
 
 
 def docker_command() -> list[str] | None:
@@ -230,7 +247,7 @@ def stop() -> dict[str, Any]:
 def status() -> dict[str, Any]:
     mode = connection_mode()
     health = healthcheck()
-    result: dict[str, Any] = {"success": True, "connection_mode": mode, "base_url": base_url(), "health": health, "auth_configured": bool(_env("TWENTY_API_KEY") or _env("TWENTY_ACCESS_TOKEN") or (_env("TWENTY_CLIENT_ID") and _env("TWENTY_CLIENT_SECRET")))}
+    result: dict[str, Any] = {"success": True, "connection_mode": mode, "base_url": base_url(), "health": health, "auth_configured": auth_configured()}
     if mode == "managed":
         result.update({"autostart": autostart_enabled(), "project_dir": str(managed_project_dir()), "docker_available": docker_command() is not None, "compose_exists": (managed_project_dir() / "docker-compose.yml").exists()})
     return result
